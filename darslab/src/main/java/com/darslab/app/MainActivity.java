@@ -30,8 +30,14 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.content.res.ColorStateList;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.TextView;
 
 import androidx.core.content.FileProvider;
 import androidx.webkit.WebViewCompat;
@@ -73,6 +79,21 @@ public class MainActivity extends Activity {
     private boolean helperAtStart;                      // true when the page view runs it before the page's scripts
     private String failedUrl;
 
+    // bottom bar: Home, Videos, Badges, Cabinet. Labels follow the language of the page; Videos shows on the Uzbekistan site only.
+    private static final int TAB_ON = 0xFFF5B400, TAB_OFF = 0xFFA3ABCB;
+    private static final String[] TAB_IDS = {"home", "video", "badges", "cabinet"};
+    private static final int[] TAB_ICONS = {R.drawable.tab_home, R.drawable.tab_video, R.drawable.tab_badges, R.drawable.tab_cabinet};
+    private static final String[][] TAB_TEXT = {       // uz, en, ru, ar
+            {"Bosh sahifa", "Home", "Главная", "الرئيسية"},
+            {"Videodarslar", "Videos", "Видео", "فيديو"},
+            {"Nishonlar", "Badges", "Значки", "الشارات"},
+            {"Kabinet", "Cabinet", "Кабинет", "حسابي"}};
+    private LinearLayout tabs;
+    private final LinearLayout[] tabView = new LinearLayout[4];
+    private String lang = "uz";                         // language of the page on screen
+    private boolean uzSite = true;                      // false on the Egypt and India sites
+    private boolean keyboardUp;
+
     // opening animation (assets/splash.html) with a short chime (res/raw/open.ogg), on a fresh start only
     private static final int SPLASH_MIN_MS = 2300, SPLASH_MAX_MS = 7000;
     private WebView splash;
@@ -91,13 +112,20 @@ public class MainActivity extends Activity {
         super.onCreate(saved);
         root = new FrameLayout(this);
         root.setBackgroundColor(INK);
+        LinearLayout col = new LinearLayout(this);       // the page above, the bottom bar below
+        col.setOrientation(LinearLayout.VERTICAL);
+        FrameLayout page = new FrameLayout(this);
         web = new WebView(this);
         web.setBackgroundColor(0xFFFFFFFF);
-        root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        page.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         bar.setMax(100);
         bar.setVisibility(View.GONE);
-        root.addView(bar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.round(3 * getResources().getDisplayMetrics().density)));
+        page.addView(bar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3)));
+        col.addView(page, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        buildTabs();
+        col.addView(tabs, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(58)));
+        root.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
 
         // Android 15+ draws apps under the status and navigation bars: keep the page clear of them and of the keyboard.
@@ -105,6 +133,8 @@ public class MainActivity extends Activity {
             if (Build.VERSION.SDK_INT >= 30) {
                 android.graphics.Insets s = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
                 v.setPadding(s.left, s.top, s.right, s.bottom);
+                keyboardUp = in.isVisible(WindowInsets.Type.ime());
+                showTabs();
             } else {
                 v.setPadding(in.getSystemWindowInsetLeft(), in.getSystemWindowInsetTop(), in.getSystemWindowInsetRight(), in.getSystemWindowInsetBottom());
             }
@@ -151,6 +181,8 @@ public class MainActivity extends Activity {
             @Override
             public void onPageCommitVisible(WebView v, String url) { pageShown = true; endSplash(); }
             @Override
+            public void doUpdateVisitedHistory(WebView v, String url, boolean reload) { where(url); }
+            @Override
             public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
                 if (r.isForMainFrame()) { failedUrl = r.getUrl().toString(); v.loadUrl(OFFLINE); pageShown = true; endSplash(); }
             }
@@ -168,6 +200,7 @@ public class MainActivity extends Activity {
                 root.addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
                 web.setVisibility(View.GONE);
                 bars(false);
+                showTabs();
             }
             @Override
             public void onHideCustomView() { leaveFull(); }
@@ -197,6 +230,85 @@ public class MainActivity extends Activity {
 
         if (saved != null && web.restoreState(saved) != null) { /* restored */ } else { web.loadUrl(START); showSplash(); }
         web.requestFocus();
+    }
+
+    // ---- bottom bar ----
+
+    private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+
+    private void buildTabs() {
+        tabs = new LinearLayout(this);
+        tabs.setOrientation(LinearLayout.HORIZONTAL);
+        tabs.setBackgroundColor(INK);
+        TypedValue ripple = new TypedValue();
+        getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, ripple, true);
+        for (int i = 0; i < 4; i++) {
+            final int n = i;
+            LinearLayout t = new LinearLayout(this);
+            t.setOrientation(LinearLayout.VERTICAL);
+            t.setGravity(Gravity.CENTER);
+            t.setClickable(true); t.setFocusable(true);
+            if (ripple.resourceId != 0) t.setBackgroundResource(ripple.resourceId);
+            ImageView ic = new ImageView(this);
+            ic.setImageResource(TAB_ICONS[i]);
+            t.addView(ic, new LinearLayout.LayoutParams(dp(24), dp(24)));
+            TextView tx = new TextView(this);
+            tx.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            tx.setSingleLine(true);
+            tx.setPadding(0, dp(3), 0, 0);
+            t.addView(tx, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            t.setOnClickListener(v -> openTab(n));
+            tabView[i] = t;
+            tabs.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+        }
+        paintTabs(0);
+    }
+
+    private void openTab(int n) {
+        String l = lang;
+        String u = n == 0 ? START
+                : n == 1 ? "https://" + HOST + "/tv/"
+                : "https://" + HOST + "/" + l + (n == 2 ? "/nishonlar.html" : "/kabinet.html");
+        web.loadUrl(u);
+    }
+
+    /** Labels in the page's language, the open section in yellow. on = -1: no section of the bar is open. */
+    private void paintTabs(int on) {
+        int li = "en".equals(lang) ? 1 : "ru".equals(lang) ? 2 : "ar".equals(lang) ? 3 : 0;
+        tabs.setLayoutDirection(li == 3 ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        for (int i = 0; i < 4; i++) {
+            int c = i == on ? TAB_ON : TAB_OFF;
+            ((ImageView) tabView[i].getChildAt(0)).setImageTintList(ColorStateList.valueOf(c));
+            TextView tx = (TextView) tabView[i].getChildAt(1);
+            tx.setText(TAB_TEXT[i][li]); tx.setTextColor(c);
+            tabView[i].setContentDescription(TAB_TEXT[i][li]);
+        }
+        tabView[1].setVisibility(uzSite ? View.VISIBLE : View.GONE);
+    }
+
+    /** Hidden while a video is full screen and while the keyboard is up. */
+    private void showTabs() {
+        if (tabs != null) tabs.setVisibility(fullView != null || keyboardUp ? View.GONE : View.VISIBLE);
+    }
+
+    /** Called for every page: works out the language, the country site and which section of the bar is open. */
+    private void where(String url) {
+        if (url == null) return;
+        Uri u = Uri.parse(url);
+        if (!isOurs(u)) return;
+        String p = u.getPath() == null ? "/" : u.getPath();
+        if (p.startsWith("/eg/") || p.startsWith("/in/") || p.startsWith("/ar/")) uzSite = false;
+        else if (p.startsWith("/uz/") || p.startsWith("/ru/") || p.startsWith("/tv/") || p.equals("/en/") || p.matches("^/en/\\d.*")) uzSite = true;
+        String[] seg = p.split("/");
+        String a = seg.length > 1 ? seg[1] : "", b = seg.length > 2 ? seg[2] : "";
+        if (a.equals("uz") || a.equals("en") || a.equals("ru") || a.equals("ar")) lang = a;
+        else if ((a.equals("eg") || a.equals("in")) && (b.equals("en") || b.equals("ar"))) lang = b;
+        int on = -1;
+        if (p.equals("/") || p.matches("^/(uz|en|ru|ar)/?(index\\.html)?$") || p.matches("^/(eg|in)/[a-z]{2}/?(index\\.html)?$")) on = 0;
+        else if (p.startsWith("/tv/")) on = 1;
+        else if (p.endsWith("/nishonlar.html")) on = 2;
+        else if (p.endsWith("/kabinet.html")) on = 3;
+        paintTabs(on);
     }
 
     // ---- opening animation ----
@@ -310,6 +422,7 @@ public class MainActivity extends Activity {
         root.removeView(fullView); fullView = null;
         web.setVisibility(View.VISIBLE);
         bars(true);
+        showTabs();
         if (fullCb != null) { fullCb.onCustomViewHidden(); fullCb = null; }
         web.requestFocus();
         return true;
@@ -321,8 +434,12 @@ public class MainActivity extends Activity {
         if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) {
             if (e.getAction() == KeyEvent.ACTION_UP) {
                 if (leaveFull()) return true;
-                String now = web.getUrl();
-                if (web.canGoBack() && (now == null || !now.startsWith("file:"))) web.goBack(); else finish();
+                // the Videos page keeps its own screens (player, subject list): let it step back first
+                web.evaluateJavascript("(function(){try{return !!(window.DarslabTV&&DarslabTV.back())}catch(e){return false}})()", v -> {
+                    if ("true".equals(v)) return;
+                    String now = web.getUrl();
+                    if (web.canGoBack() && (now == null || !now.startsWith("file:"))) web.goBack(); else finish();
+                });
             }
             return true;
         }
