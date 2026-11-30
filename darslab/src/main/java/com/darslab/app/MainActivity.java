@@ -4,6 +4,9 @@ import android.app.Activity;
 import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
+import android.media.AudioAttributes;
+import android.media.AudioManager;
+import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -69,6 +72,12 @@ public class MainActivity extends Activity {
     private String helper = "";                         // assets/app.js
     private boolean helperAtStart;                      // true when the page view runs it before the page's scripts
     private String failedUrl;
+
+    // opening animation (assets/splash.html) with a short chime (res/raw/open.ogg), on a fresh start only
+    private static final int SPLASH_MIN_MS = 2300, SPLASH_MAX_MS = 7000;
+    private WebView splash;
+    private boolean splashTimeUp, pageShown;
+    private MediaPlayer chime;
 
     // read-aloud
     private final Object ttsLock = new Object();
@@ -140,8 +149,10 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView v, String url) { lateHelper(url); }
             @Override
+            public void onPageCommitVisible(WebView v, String url) { pageShown = true; endSplash(); }
+            @Override
             public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
-                if (r.isForMainFrame()) { failedUrl = r.getUrl().toString(); v.loadUrl(OFFLINE); }
+                if (r.isForMainFrame()) { failedUrl = r.getUrl().toString(); v.loadUrl(OFFLINE); pageShown = true; endSplash(); }
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
@@ -184,8 +195,47 @@ public class MainActivity extends Activity {
             }
         });
 
-        if (saved != null && web.restoreState(saved) != null) { /* restored */ } else web.loadUrl(START);
+        if (saved != null && web.restoreState(saved) != null) { /* restored */ } else { web.loadUrl(START); showSplash(); }
         web.requestFocus();
+    }
+
+    // ---- opening animation ----
+
+    /** The flask fills up over the loading page; it leaves when the animation has played and the home page is on screen. */
+    private void showSplash() {
+        try {
+            splash = new WebView(this);
+            splash.setBackgroundColor(INK);
+            splash.setVerticalScrollBarEnabled(false);
+            splash.setOnTouchListener((v, e) -> true);   // taps do not reach the page underneath
+            splash.loadUrl("file:///android_asset/splash.html");
+            root.addView(splash, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        } catch (Exception e) { splash = null; return; }
+        root.postDelayed(this::playChime, 300);
+        root.postDelayed(() -> { splashTimeUp = true; endSplash(); }, SPLASH_MIN_MS);
+        root.postDelayed(() -> { splashTimeUp = true; pageShown = true; endSplash(); }, SPLASH_MAX_MS);   // slow internet: do not wait for ever
+    }
+
+    private void endSplash() {
+        final WebView s = splash;
+        if (s == null || !splashTimeUp || !pageShown) return;
+        splash = null;
+        s.animate().alpha(0f).setDuration(350).withEndAction(() -> { root.removeView(s); s.destroy(); web.requestFocus(); });
+    }
+
+    /** One soft chime. Silent when the phone is on silent or vibrate. */
+    private void playChime() {
+        try {
+            AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            if (am == null || am.getRingerMode() != AudioManager.RINGER_MODE_NORMAL || isFinishing()) return;
+            AudioAttributes aa = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
+            chime = MediaPlayer.create(this, R.raw.open, aa, am.generateAudioSessionId());
+            if (chime == null) return;
+            chime.setVolume(0.7f, 0.7f);
+            chime.setOnCompletionListener(mp -> { mp.release(); if (chime == mp) chime = null; });
+            chime.start();
+        } catch (Exception e) { /* no sound is fine */ }
     }
 
     // ---- where a link may go ----
@@ -285,6 +335,8 @@ public class MainActivity extends Activity {
     @Override protected void onDestroy() {
         synchronized (ttsLock) { if (tts != null) { try { tts.shutdown(); } catch (Exception e) { /* gone */ } tts = null; } }
         dropPopup();
+        if (chime != null) { try { chime.release(); } catch (Exception e) { /* gone */ } chime = null; }
+        if (splash != null) { splash.destroy(); splash = null; }
         root.removeAllViews(); web.destroy();
         super.onDestroy();
     }

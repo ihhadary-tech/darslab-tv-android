@@ -1,0 +1,28 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+html,body{height:100%;margin:0;background:#1c2340;overflow:hidden}
+body{display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:sans-serif}
+svg{width:min(46vw,46vh,260px);height:auto;overflow:visible;animation:pop .7s cubic-bezier(.2,1.5,.4,1) both}
+@keyframes pop{from{transform:scale(.3);opacity:0}to{transform:scale(1);opacity:1}}
+#liq{animation:fill 1.1s .35s cubic-bezier(.3,.9,.4,1) both}
+@keyframes fill{from{transform:translateY(22px)}to{transform:translateY(0)}}
+#wave{animation:sway 1.6s .35s ease-in-out infinite alternate}
+@keyframes sway{from{transform:translateX(0)}to{transform:translateX(-16px)}}
+.b{opacity:0;animation:up 1.5s ease-out infinite}
+.b1{animation-delay:.9s}.b2{animation-delay:1.25s}.b3{animation-delay:1.6s}
+@keyframes up{0%{transform:translateY(14px) scale(.4);opacity:0}25%{opacity:1}100%{transform:translateY(-9px) scale(1);opacity:0}}
+h1{margin:26px 0 0;color:#fff;font-size:min(11vw,46px);font-weight:800;letter-spacing:.5px;animation:name .6s 1.05s ease-out both}
+h1 b{color:#f5b400}
+@keyframes name{from{transform:translateY(14px);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}.b{opacity:1}}
+</style></head><body>
+<svg viewBox="6 -2 52 60" xmlns="http://www.w3.org/2000/svg" aria-label="Darslab">
+<defs><clipPath id="f"><path d="M26.5 22v10.5L14.8 49.6Q12.4 54.5 18 54.5h28q5.6 0 3.2-4.9L37.5 32.5V22z"/></clipPath></defs>
+<g clip-path="url(#f)"><rect width="64" height="64" fill="#e9effa"/>
+<g id="liq"><path id="wave" d="M0 38.5q8-3 16 0t16 0 16 0 16 0 16 0V64H0z" fill="#0099b5"/>
+<rect y="43.5" width="64" height="1.4" fill="#ce1126"/><rect y="44.9" width="64" height="5" fill="#fff"/><rect y="49.9" width="64" height="1.4" fill="#ce1126"/><rect y="51.3" width="64" height="14" fill="#1eb53a"/></g></g>
+<rect x="24" y="18.5" width="16" height="4.5" rx="2.2" fill="#fff"/>
+<circle class="b b1" cx="36" cy="12" r="2.7" fill="#f5b400"/><circle class="b b2" cx="29.5" cy="8" r="1.8" fill="#fff" fill-opacity=".75"/><circle class="b b3" cx="34" cy="4.2" r="1.2" fill="#fff" fill-opacity=".5"/>
+</svg>
+<h1>Dars<b>lab</b></h1>
+</body></html>
