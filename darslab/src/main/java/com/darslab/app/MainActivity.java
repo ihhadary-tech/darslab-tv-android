@@ -91,6 +91,11 @@ public class MainActivity extends Activity {
             {"Tomosha", "Watch", "Видео", "شاهد"},
             {"Test", "Test", "Тесты", "اختبار"},
             {"Ko‘nikmalar", "Skills", "Навыки", "مهارات"}};
+    private static final String[][] LEARN_TEXT = {     // what Learn offers: school "/", Cambridge, language courses, the Journey
+            {"Maktab", "School", "Школа", "المدرسة"},
+            {"Cambridge", "Cambridge", "Cambridge", "Cambridge"},
+            {"Til kurslari", "Language courses", "Языковые курсы", "دورات اللغات"},
+            {"Ipak yo‘li sayohati", "Silk Road Journey", "Путешествие по Шёлковому пути", ""}};
     private static final String[][] TOP_TEXT = {       // spoken names of the top buttons (screen readers)
             {"Bosh sahifa", "Home", "Главная", "الرئيسية"},
             {"Maxsus imkoniyatlar", "Accessibility", "Специальные возможности", "إمكانية الوصول"},
@@ -355,7 +360,18 @@ public class MainActivity extends Activity {
     }
 
     private void openTab(int n) {
-        if (n == 0) web.loadUrl(START);                 // Learn: the grades of the visitor's school system
+        if (n == 0) {                                   // Learn: school and the other ways to learn
+            PopupMenu m = new PopupMenu(this, tabView[0]);
+            int l = li();
+            for (int i = 0; i < LEARN_TEXT.length; i++)
+                if (i != 3 || (uzSite && l != 3)) m.getMenu().add(0, i, i, LEARN_TEXT[i][l]);   // the Journey is on the Uzbekistan site only
+            m.setOnMenuItemClickListener(it -> {
+                int i = it.getItemId();
+                web.loadUrl(i == 0 ? START : site(i == 1 ? "/en/cambridge/" : "/" + lang + (i == 2 ? "/languages/" : "/sayohat/")));
+                return true;
+            });
+            m.show();
+        }
         else if (n == 1) web.loadUrl(site("/tv/"));     // Watch: lesson videos
         else if (n == 3) web.loadUrl(site("/" + ("ar".equals(lang) ? "en" : lang) + "/life/"));   // Skills: life skills
         else {                                          // Test: exam preparation
