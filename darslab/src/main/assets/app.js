@@ -7,7 +7,9 @@
 
   // 1. Mark the page and hide ads + buy links.
   var CSS = "#adtop,.adtop,ins.adsbygoogle,a[href$='plus.html'],a[href*='plus.html?'],a[href*='plus.html#']," +
-    "a[href$='yordam.html'],a[href*='yordam.html?'],.brd-plus{display:none!important}";
+    "a[href$='yordam.html'],a[href*='yordam.html?'],.brd-plus{display:none!important}" +
+    // the app's own top bar has home, accessibility and login: the page's copies are hidden (the button stays pressable by the app)
+    "header.top .logo,header.top #a11y-btn,header.top #who{display:none!important}";
   function mark() {
     var d = document.documentElement; if (!d) return false;
     d.classList.add("dl-app");

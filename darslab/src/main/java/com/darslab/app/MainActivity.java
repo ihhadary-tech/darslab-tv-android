@@ -31,11 +31,13 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.content.res.ColorStateList;
+import android.graphics.Typeface;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
@@ -45,6 +47,7 @@ import androidx.webkit.WebViewFeature;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.json.JSONTokener;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -79,17 +82,24 @@ public class MainActivity extends Activity {
     private boolean helperAtStart;                      // true when the page view runs it before the page's scripts
     private String failedUrl;
 
-    // bottom bar: Home, Videos, Badges, Cabinet. Labels follow the language of the page; Videos shows on the Uzbekistan site only.
+    // Top bar: home, accessibility, language, login. Bottom bar: Learn, Watch, Test, Skills.
+    // Labels follow the language of the page; Watch shows on the Uzbekistan site only.
     private static final int TAB_ON = 0xFFF5B400, TAB_OFF = 0xFFA3ABCB;
-    private static final String[] TAB_IDS = {"home", "video", "badges", "cabinet"};
-    private static final int[] TAB_ICONS = {R.drawable.tab_home, R.drawable.tab_video, R.drawable.tab_badges, R.drawable.tab_cabinet};
+    private static final int[] TAB_ICONS = {R.drawable.tab_learn, R.drawable.tab_video, R.drawable.tab_test, R.drawable.tab_skills};
     private static final String[][] TAB_TEXT = {       // uz, en, ru, ar
+            {"O‘rganish", "Learn", "Учёба", "تعلّم"},
+            {"Tomosha", "Watch", "Видео", "شاهد"},
+            {"Test", "Test", "Тесты", "اختبار"},
+            {"Ko‘nikmalar", "Skills", "Навыки", "مهارات"}};
+    private static final String[][] TOP_TEXT = {       // spoken names of the top buttons (screen readers)
             {"Bosh sahifa", "Home", "Главная", "الرئيسية"},
-            {"Videodarslar", "Videos", "Видео", "فيديو"},
-            {"Nishonlar", "Badges", "Значки", "الشارات"},
+            {"Maxsus imkoniyatlar", "Accessibility", "Специальные возможности", "إمكانية الوصول"},
+            {"Til", "Language", "Язык", "اللغة"},
             {"Kabinet", "Cabinet", "Кабинет", "حسابي"}};
-    private LinearLayout tabs;
+    private LinearLayout tabs, top;
     private final LinearLayout[] tabView = new LinearLayout[4];
+    private ImageView topHome, topA11y, topMe;
+    private TextView topLang;
     private String lang = "uz";                         // language of the page on screen
     private boolean uzSite = true;                      // false on the Egypt and India sites
     private boolean keyboardUp;
@@ -112,7 +122,7 @@ public class MainActivity extends Activity {
         super.onCreate(saved);
         root = new FrameLayout(this);
         root.setBackgroundColor(INK);
-        LinearLayout col = new LinearLayout(this);       // the page above, the bottom bar below
+        LinearLayout col = new LinearLayout(this);       // top bar, the page, bottom bar
         col.setOrientation(LinearLayout.VERTICAL);
         FrameLayout page = new FrameLayout(this);
         web = new WebView(this);
@@ -122,6 +132,8 @@ public class MainActivity extends Activity {
         bar.setMax(100);
         bar.setVisibility(View.GONE);
         page.addView(bar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3)));
+        buildTop();
+        col.addView(top, 0, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)));
         col.addView(page, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         buildTabs();
         col.addView(tabs, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(58)));
@@ -232,23 +244,101 @@ public class MainActivity extends Activity {
         web.requestFocus();
     }
 
-    // ---- bottom bar ----
+    // ---- top and bottom bars ----
 
     private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+
+    private int li() { return "en".equals(lang) ? 1 : "ru".equals(lang) ? 2 : "ar".equals(lang) ? 3 : 0; }
+
+    private String site(String path) { return "https://" + HOST + path; }
+
+    private void ripple(View v) {
+        TypedValue t = new TypedValue();
+        getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, t, true);
+        if (t.resourceId != 0) v.setBackgroundResource(t.resourceId);
+        v.setClickable(true); v.setFocusable(true);
+    }
+
+    private ImageView topIcon(int res) {
+        ImageView v = new ImageView(this);
+        v.setImageResource(res);
+        v.setImageTintList(ColorStateList.valueOf(0xFFFFFFFF));
+        v.setPadding(dp(12), dp(13), dp(12), dp(13));
+        ripple(v);
+        return v;
+    }
+
+    private void buildTop() {
+        top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setBackgroundColor(INK);
+        top.setPadding(dp(4), 0, dp(4), 0);
+        topHome = topIcon(R.drawable.tab_home);
+        topHome.setOnClickListener(v -> web.loadUrl(START));
+        top.addView(topHome, new LinearLayout.LayoutParams(dp(48), dp(50)));
+        TextView name = new TextView(this);
+        name.setText("Darslab");
+        name.setTextColor(0xFFFFFFFF);
+        name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
+        name.setTypeface(Typeface.DEFAULT_BOLD);
+        name.setOnClickListener(v -> web.loadUrl(START));
+        top.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        topA11y = topIcon(R.drawable.top_a11y);
+        topA11y.setOnClickListener(v -> web.evaluateJavascript("(function(){var b=document.getElementById('a11y-btn');if(b)b.click()})()", null));
+        top.addView(topA11y, new LinearLayout.LayoutParams(dp(48), dp(50)));
+        topLang = new TextView(this);
+        topLang.setTextColor(0xFFFFFFFF);
+        topLang.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        topLang.setTypeface(Typeface.DEFAULT_BOLD);
+        topLang.setGravity(Gravity.CENTER);
+        ripple(topLang);
+        topLang.setOnClickListener(v -> pickLanguage());
+        top.addView(topLang, new LinearLayout.LayoutParams(dp(48), dp(50)));
+        topMe = topIcon(R.drawable.tab_cabinet);
+        topMe.setOnClickListener(v -> web.loadUrl(site("/" + lang + "/kabinet.html")));
+        top.addView(topMe, new LinearLayout.LayoutParams(dp(48), dp(50)));
+    }
+
+    /** The languages this page exists in, taken from the page's own language menu; choosing one presses that menu's link. */
+    private void pickLanguage() {
+        String find = "(function(){var o=[],seen={};window.__dlL=[];[].slice.call(document.querySelectorAll('a[hreflang][href]')).forEach(function(x){"
+                + "if(seen[x.href])return;seen[x.href]=1;var c=x.querySelector('.code'),t=(x.textContent||'').replace(/\\s+/g,' ').trim();"
+                + "if(c){var k=c.textContent.trim();t=t.slice(k.length).trim()+' ('+k+')'}if(!t)return;window.__dlL.push(x);o.push(t)});return JSON.stringify(o)})()";
+        web.evaluateJavascript(find, v -> {
+            PopupMenu m = new PopupMenu(this, topLang);
+            int n = 0;
+            try {
+                Object inner = new JSONTokener(v == null ? "null" : v).nextValue();
+                if (inner instanceof String) {
+                    JSONArray a = new JSONArray((String) inner);
+                    for (; n < a.length() && n < 12; n++) m.getMenu().add(0, n, n, a.getString(n));
+                }
+            } catch (Exception e) { n = 0; m.getMenu().clear(); }
+            final boolean fromPage = n > 0;
+            if (!fromPage) {                            // a page without a language menu: offer the three home pages
+                m.getMenu().add(0, 0, 0, "O‘zbekcha (UZ)"); m.getMenu().add(0, 1, 1, "Русский (RU)"); m.getMenu().add(0, 2, 2, "English (EN)");
+            }
+            m.setOnMenuItemClickListener(it -> {
+                int i = it.getItemId();
+                if (fromPage) web.evaluateJavascript("window.__dlL&&__dlL[" + i + "]&&__dlL[" + i + "].click()", null);
+                else web.loadUrl(site(i == 0 ? "/uz/" : i == 1 ? "/ru/" : "/en/"));
+                return true;
+            });
+            m.show();
+        });
+    }
 
     private void buildTabs() {
         tabs = new LinearLayout(this);
         tabs.setOrientation(LinearLayout.HORIZONTAL);
         tabs.setBackgroundColor(INK);
-        TypedValue ripple = new TypedValue();
-        getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, ripple, true);
         for (int i = 0; i < 4; i++) {
             final int n = i;
             LinearLayout t = new LinearLayout(this);
             t.setOrientation(LinearLayout.VERTICAL);
             t.setGravity(Gravity.CENTER);
-            t.setClickable(true); t.setFocusable(true);
-            if (ripple.resourceId != 0) t.setBackgroundResource(ripple.resourceId);
+            ripple(t);
             ImageView ic = new ImageView(this);
             ic.setImageResource(TAB_ICONS[i]);
             t.addView(ic, new LinearLayout.LayoutParams(dp(24), dp(24)));
@@ -261,37 +351,53 @@ public class MainActivity extends Activity {
             tabView[i] = t;
             tabs.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
         }
-        paintTabs(0);
+        paint(0, false);
     }
 
     private void openTab(int n) {
-        String l = lang;
-        String u = n == 0 ? START
-                : n == 1 ? "https://" + HOST + "/tv/"
-                : "https://" + HOST + "/" + l + (n == 2 ? "/nishonlar.html" : "/kabinet.html");
-        web.loadUrl(u);
+        if (n == 0) web.loadUrl(START);                 // Learn: the grades of the visitor's school system
+        else if (n == 1) web.loadUrl(site("/tv/"));     // Watch: lesson videos
+        else if (n == 3) web.loadUrl(site("/" + ("ar".equals(lang) ? "en" : lang) + "/life/"));   // Skills: life skills
+        else {                                          // Test: exam preparation
+            PopupMenu m = new PopupMenu(this, tabView[2]);
+            final boolean dtm = uzSite && ("uz".equals(lang) || "ru".equals(lang));   // DTM exists in Uzbek and Russian
+            if (dtm) m.getMenu().add(0, 0, 0, "DTM");
+            m.getMenu().add(0, 1, 1, "SAT");
+            m.getMenu().add(0, 2, 2, "IELTS");
+            m.setOnMenuItemClickListener(it -> {
+                int i = it.getItemId();
+                web.loadUrl(site(i == 0 ? "/" + lang + "/dtm/" : i == 1 ? "/en/sat/" : "/en/ielts/"));
+                return true;
+            });
+            m.show();
+        }
     }
 
-    /** Labels in the page's language, the open section in yellow. on = -1: no section of the bar is open. */
-    private void paintTabs(int on) {
-        int li = "en".equals(lang) ? 1 : "ru".equals(lang) ? 2 : "ar".equals(lang) ? 3 : 0;
-        tabs.setLayoutDirection(li == 3 ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+    /** Labels in the page's language, the open section in yellow. on = -1: no section of the bottom bar is open. */
+    private void paint(int on, boolean cabinet) {
+        int l = li();
+        int dir = l == 3 ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR;
+        tabs.setLayoutDirection(dir); top.setLayoutDirection(dir);
         for (int i = 0; i < 4; i++) {
             int c = i == on ? TAB_ON : TAB_OFF;
             ((ImageView) tabView[i].getChildAt(0)).setImageTintList(ColorStateList.valueOf(c));
             TextView tx = (TextView) tabView[i].getChildAt(1);
-            tx.setText(TAB_TEXT[i][li]); tx.setTextColor(c);
-            tabView[i].setContentDescription(TAB_TEXT[i][li]);
+            tx.setText(TAB_TEXT[i][l]); tx.setTextColor(c);
+            tabView[i].setContentDescription(TAB_TEXT[i][l]);
         }
         tabView[1].setVisibility(uzSite ? View.VISIBLE : View.GONE);
+        topHome.setContentDescription(TOP_TEXT[0][l]); topA11y.setContentDescription(TOP_TEXT[1][l]);
+        topLang.setContentDescription(TOP_TEXT[2][l]); topMe.setContentDescription(TOP_TEXT[3][l]);
+        topLang.setText(lang.toUpperCase(Locale.ROOT));
+        topMe.setImageTintList(ColorStateList.valueOf(cabinet ? TAB_ON : 0xFFFFFFFF));
     }
 
-    /** Hidden while a video is full screen and while the keyboard is up. */
+    /** The bottom bar hides while a video is full screen and while the keyboard is up. */
     private void showTabs() {
         if (tabs != null) tabs.setVisibility(fullView != null || keyboardUp ? View.GONE : View.VISIBLE);
     }
 
-    /** Called for every page: works out the language, the country site and which section of the bar is open. */
+    /** Called for every page: works out the language, the country site and which section is open. */
     private void where(String url) {
         if (url == null) return;
         Uri u = Uri.parse(url);
@@ -303,12 +409,13 @@ public class MainActivity extends Activity {
         String a = seg.length > 1 ? seg[1] : "", b = seg.length > 2 ? seg[2] : "";
         if (a.equals("uz") || a.equals("en") || a.equals("ru") || a.equals("ar")) lang = a;
         else if ((a.equals("eg") || a.equals("in")) && (b.equals("en") || b.equals("ar"))) lang = b;
-        int on = -1;
-        if (p.equals("/") || p.matches("^/(uz|en|ru|ar)/?(index\\.html)?$") || p.matches("^/(eg|in)/[a-z]{2}/?(index\\.html)?$")) on = 0;
+        boolean cabinet = p.endsWith("/kabinet.html") || p.endsWith("/nishonlar.html");
+        int on = 0;
+        if (cabinet || p.endsWith("/haqida.html")) on = -1;
         else if (p.startsWith("/tv/")) on = 1;
-        else if (p.endsWith("/nishonlar.html")) on = 2;
-        else if (p.endsWith("/kabinet.html")) on = 3;
-        paintTabs(on);
+        else if (p.contains("/dtm/") || p.contains("/sat/") || p.contains("/ielts/")) on = 2;
+        else if (p.contains("/life/")) on = 3;
+        paint(on, cabinet);
     }
 
     // ---- opening animation ----
