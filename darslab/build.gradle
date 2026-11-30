@@ -1,0 +1,38 @@
+// Darslab: the whole site (lessons, quizzes, cabinet, Journey …) as an Android phone and tablet app.
+// It shows https://darslab.com/ in a WebView; all content and sign-in live on the site, so new lessons need no app update.
+// Separate app from Darslab TV (module :app, com.darslab.tv).
+plugins { id "com.android.application" }
+
+def env = { String k -> System.getenv(k) ?: "" }
+def signed = env("DL_KEYSTORE_FILE") != ""     // release signing only when the build is given the upload key
+
+android {
+    namespace "com.darslab.app"
+    compileSdk 36
+    defaultConfig {
+        applicationId "com.darslab.app"
+        minSdk 24
+        targetSdk 36
+        versionCode((env("DL_VERSION_CODE") ?: "1") as Integer)
+        versionName "1.0"
+    }
+    signingConfigs {
+        if (signed) release {
+            storeFile file(env("DL_KEYSTORE_FILE")); storePassword env("DL_KEYSTORE_PASS")
+            keyAlias env("DL_KEY_ALIAS"); keyPassword env("DL_KEY_PASS")
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (signed) signingConfig signingConfigs.release
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    lint { abortOnError false }
+}
+
+dependencies {
+    implementation "androidx.webkit:webkit:1.12.1"   // runs the app's helper script before the page's own scripts
+    implementation "androidx.core:core:1.13.1"       // FileProvider for sharing a picture
+}

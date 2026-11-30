@@ -1,6 +1,8 @@
-# Builds the Darslab TV Android app (phones, Android TV / Google TV, Fire TV).
-# Always: a test APK to install by hand. With the upload-key secrets set: a signed .aab for Google Play and a signed APK for Amazon.
-name: Darslab TV Android app
+# Builds two separate apps:
+#   :app      Darslab TV (com.darslab.tv)  - phones, Android TV / Google TV, Fire TV
+#   :darslab  Darslab    (com.darslab.app) - the whole site for phones and tablets
+# Always: a test APK of each to install by hand. With the upload-key secrets set: a signed .aab for Google Play and a signed APK.
+name: Darslab Android apps
 on:
   workflow_dispatch:
   push:
@@ -19,7 +21,7 @@ jobs:
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0" > /dev/null || true
       - name: Test APK
         working-directory: .
-        run: gradle --no-daemon :app:assembleDebug
+        run: gradle --no-daemon :app:assembleDebug :darslab:assembleDebug
       - name: Signed release (only when the upload key is set)
         working-directory: .
         env:
@@ -31,10 +33,16 @@ jobs:
         run: |
           if [ -z "$KEYSTORE_B64" ]; then echo "No upload key in the repository secrets: test APK only."; exit 0; fi
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
-          DL_KEYSTORE_FILE="$RUNNER_TEMP/upload.jks" gradle --no-daemon :app:bundleRelease :app:assembleRelease
+          DL_KEYSTORE_FILE="$RUNNER_TEMP/upload.jks" gradle --no-daemon :app:bundleRelease :app:assembleRelease :darslab:bundleRelease :darslab:assembleRelease
       - uses: actions/upload-artifact@v4
         with:
           name: darslab-tv-android
           path: |
             app/build/outputs/apk/**/*.apk
             app/build/outputs/bundle/**/*.aab
+      - uses: actions/upload-artifact@v4
+        with:
+          name: darslab-android
+          path: |
+            darslab/build/outputs/apk/**/*.apk
+            darslab/build/outputs/bundle/**/*.aab

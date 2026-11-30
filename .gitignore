@@ -4,3 +4,4 @@ app/build/
 *.jks
 *.keystore
 local.properties
+darslab/build/
